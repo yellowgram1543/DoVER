@@ -558,6 +558,28 @@ router.post('/', verifyLimiter, apiKey, upload.single('file'), async (req, res) 
             );
         }
 
+        // 6.7 Gemini AI Semantic Audit & Anomaly Engine
+        let audit_report = null;
+        if (doc.audit_report) {
+            try {
+                audit_report = JSON.parse(doc.audit_report);
+            } catch (e) {
+                console.error('[VERIFY] Failed to parse stored audit report:', e.message);
+            }
+        }
+        
+        if (!audit_report && !currentOcrLowConfidence && current_ocr_text !== 'extraction_failed') {
+            console.log('[VERIFY] Generating AI Semantic Audit Report via Gemini...');
+            try {
+                audit_report = await gemini.auditDocumentContent(
+                    current_ocr_text,
+                    verificationResult.forensics || {}
+                );
+            } catch (e) {
+                console.error('[VERIFY] Failed to generate live audit report:', e.message);
+            }
+        }
+
         const merkle_warning = merkle_valid === false
             ? 'Merkle proof mismatch (legacy data)'
             : null;
@@ -585,6 +607,9 @@ router.post('/', verifyLimiter, apiKey, upload.single('file'), async (req, res) 
             merkle_warning,
             chain_warning,
             ai_report,
+            audit_report,
+            ocr_text_original:   doc.ocr_text || '',
+            ocr_text_current:    current_ocr_text === 'extraction_failed' ? '' : current_ocr_text,
         });
 
     } catch (error) {

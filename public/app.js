@@ -61,6 +61,55 @@ const API = {
     }
 };
 
+// ── Word Diff Helper ──
+function computeWordDiff(original, current) {
+    if (!original) original = '';
+    if (!current) current = '';
+    const origWords = original.split(/\s+/).filter(w => w.length > 0);
+    const currWords = current.split(/\s+/).filter(w => w.length > 0);
+    
+    // Simple LCS-based word diffing
+    const dp = Array(origWords.length + 1).fill().map(() => Array(currWords.length + 1).fill(0));
+    
+    for (let i = 1; i <= origWords.length; i++) {
+        for (let j = 1; j <= currWords.length; j++) {
+            if (origWords[i-1] === currWords[j-1]) {
+                dp[i][j] = dp[i-1][j-1] + 1;
+            } else {
+                dp[i][j] = Math.max(dp[i-1][j], dp[i][j-1]);
+            }
+        }
+    }
+    
+    let i = origWords.length;
+    let j = currWords.length;
+    
+    const origDiff = [];
+    const currDiff = [];
+    
+    while (i > 0 || j > 0) {
+        if (i > 0 && j > 0 && origWords[i-1] === currWords[j-1]) {
+            origDiff.unshift(origWords[i-1]);
+            currDiff.unshift(currWords[j-1]);
+            i--;
+            j--;
+        } else if (j > 0 && (i === 0 || dp[i][j-1] >= dp[i-1][j])) {
+            // Insertion in current
+            currDiff.unshift(`<span class="bg-emerald-900/50 text-emerald-300 font-bold px-1 rounded">${currWords[j-1]}</span>`);
+            j--;
+        } else {
+            // Deletion in original
+            origDiff.unshift(`<span class="bg-red-950/50 text-red-300 font-bold px-1 rounded line-through">${origWords[i-1]}</span>`);
+            i--;
+        }
+    }
+    
+    return {
+        originalHtml: origDiff.join(' '),
+        currentHtml: currDiff.join(' ')
+    };
+}
+
 // ── Security Helpers ──
 async function computeFileHash(file) {
     if (!file) return '';
@@ -1228,6 +1277,113 @@ function renderVerify(app) {
                 `;
             }
 
+            // Gemini AI Semantic Audit Section
+            let auditHtml = '';
+            if (res.audit_report && res.audit_report.status !== 'ERROR' && res.audit_report.status !== 'SKIPPED') {
+                const audit = res.audit_report;
+                const statusColors = { 'CLEAN': 'text-emerald-400', 'SUSPICIOUS': 'text-orange-400', 'TAMPERED': 'text-red-400' };
+                const statusBarColors = { 'CLEAN': 'bg-emerald-500', 'SUSPICIOUS': 'bg-orange-500', 'TAMPERED': 'bg-red-500' };
+                
+                let discrepanciesHtml = '';
+                if (audit.discrepancies && audit.discrepancies.length > 0) {
+                    discrepanciesHtml = audit.discrepancies.map(d => `
+                        <div class="flex items-start gap-2 text-[11px] bg-red-950/20 border border-red-900/30 p-2.5 rounded-lg my-1.5">
+                            <span class="w-1.5 h-1.5 rounded-full bg-red-500 mt-1.5 flex-shrink-0"></span>
+                            <div>
+                                <span class="font-bold text-red-300 uppercase text-[9px]">[${d.type}]</span>
+                                <span class="text-slate-300">${d.description}</span>
+                                <span class="ml-1 text-[8px] font-black uppercase text-red-400">(${d.severity})</span>
+                            </div>
+                        </div>
+                    `).join('');
+                } else {
+                    discrepanciesHtml = '<p class="text-xs text-slate-400 italic">No semantic or logical discrepancies detected.</p>';
+                }
+
+                let anomaliesHtml = '';
+                if (audit.anomalies && audit.anomalies.length > 0) {
+                    anomaliesHtml = audit.anomalies.map(a => `
+                        <div class="flex items-center gap-2 text-[11px] text-slate-300 bg-white/5 p-2 rounded-lg my-1">
+                            <span class="material-symbols-outlined text-xs text-orange-400">warning</span>
+                            <span>${a}</span>
+                        </div>
+                    `).join('');
+                } else {
+                    anomaliesHtml = '<p class="text-xs text-slate-400 italic">No structural or formatting anomalies detected.</p>';
+                }
+
+                const auditConfidence = Math.round((audit.confidence_score || 0.85) * 100);
+
+                auditHtml = `
+                    <div class="mt-6 bg-slate-900 rounded-2xl p-6 border border-white/10 shadow-2xl relative overflow-hidden group">
+                        <div class="absolute top-0 right-0 p-4 opacity-10 group-hover:opacity-20 transition-opacity">
+                            <span class="material-symbols-outlined text-6xl text-white">fingerprint</span>
+                        </div>
+                        <div class="relative z-10 space-y-5">
+                            <div class="flex items-center justify-between">
+                                <h5 class="text-[10px] font-black text-blue-400 uppercase tracking-[0.2em]">Gemini Semantic Audit & Anomaly Engine</h5>
+                                <div class="flex items-center gap-2">
+                                    <span class="w-2 h-2 rounded-full ${statusBarColors[audit.status] || 'bg-slate-400'} animate-pulse"></span>
+                                    <span class="text-[9px] font-black uppercase ${statusColors[audit.status] || 'text-slate-400'}">${audit.status || 'N/A'} Status</span>
+                                </div>
+                            </div>
+
+                            <p class="text-white text-sm leading-relaxed font-medium bg-white/5 p-4 rounded-xl border border-white/5">"${audit.audit_summary}"</p>
+
+                            <!-- Discrepancies Section -->
+                            <div class="space-y-2">
+                                <p class="text-[8px] font-black text-slate-500 uppercase">Semantic Discrepancies & Conflicts</p>
+                                <div class="space-y-1">${discrepanciesHtml}</div>
+                            </div>
+
+                            <!-- Anomalies Section -->
+                            <div class="space-y-2">
+                                <p class="text-[8px] font-black text-slate-500 uppercase">Structural & Formatting Anomalies</p>
+                                <div class="space-y-1">${anomaliesHtml}</div>
+                            </div>
+
+                            <!-- Audit Confidence -->
+                            <div class="space-y-2 pt-2 border-t border-white/5">
+                                <div class="flex justify-between items-end">
+                                    <p class="text-[8px] font-black text-slate-500 uppercase">Audit Integrity Confidence</p>
+                                    <p class="text-sm font-black text-white leading-none">${auditConfidence}%</p>
+                                </div>
+                                <div class="w-full bg-white/10 rounded-full h-1 overflow-hidden">
+                                    <div class="h-full bg-gradient-to-r from-blue-600 to-cyan-400 rounded-full transition-all duration-1000" style="width: ${auditConfidence}%"></div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                `;
+            }
+
+            // Side-by-Side OCR Diff Section
+            let diffHtml = '';
+            if (res.ocr_text_original && res.ocr_text_current) {
+                const diff = computeWordDiff(res.ocr_text_original, res.ocr_text_current);
+                diffHtml = `
+                    <div class="mt-6 bg-slate-900 rounded-2xl p-6 border border-white/10 shadow-2xl relative">
+                        <h5 class="text-[10px] font-black text-blue-400 uppercase tracking-[0.2em] mb-4">Side-by-Side OCR Text Difference Viewer</h5>
+                        <div class="grid grid-cols-2 gap-4">
+                            <!-- Left: Original Stored Document OCR -->
+                            <div class="bg-slate-950/60 p-4 rounded-xl border border-white/5 flex flex-col space-y-2">
+                                <span class="text-[8px] font-black text-slate-500 uppercase tracking-wider">Original Recorded Text</span>
+                                <div class="max-h-60 overflow-y-auto text-xs text-slate-300 leading-relaxed font-mono whitespace-pre-wrap">${diff.originalHtml}</div>
+                            </div>
+                            <!-- Right: Newly Uploaded Document OCR -->
+                            <div class="bg-slate-950/60 p-4 rounded-xl border border-white/5 flex flex-col space-y-2">
+                                <span class="text-[8px] font-black text-slate-500 uppercase tracking-wider">Current Uploaded Text</span>
+                                <div class="max-h-60 overflow-y-auto text-xs text-slate-300 leading-relaxed font-mono whitespace-pre-wrap">${diff.currentHtml}</div>
+                            </div>
+                        </div>
+                        <div class="mt-3 flex items-center justify-between text-[8px] font-bold text-slate-500 uppercase">
+                            <span>Key: <span class="bg-red-950/50 text-red-300 px-1 rounded line-through">Deleted / Changed</span> | <span class="bg-emerald-900/50 text-emerald-300 px-1 rounded">Inserted / Added</span></span>
+                            <span>Similarity Match: ${res.ocr_similarity_score !== null ? res.ocr_similarity_score.toFixed(1) + '%' : 'N/A'}</span>
+                        </div>
+                    </div>
+                `;
+            }
+
             const reasons = res.tamper_reasons ? res.tamper_reasons.map(r => `<li class="flex items-center gap-2 text-red-800/80"><span class="w-1.5 h-1.5 rounded-full bg-red-400"></span> ${r}</li>`).join('') : '';
             const blockId = res.document_id || res.block_index || 'N/A';
 
@@ -1282,6 +1438,8 @@ function renderVerify(app) {
                 
                 ${chainWarning}
                 ${geminiHtml}
+                ${auditHtml}
+                ${diffHtml}
                 ${specs}
 
                 ${reasons ? `<div class="bg-white/50 p-4 rounded-lg border border-red-100 my-6">
