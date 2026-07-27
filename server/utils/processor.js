@@ -156,12 +156,12 @@ async function processDocument(data, job = null) {
             } catch (e) {}
         }
 
-        // ── Step 3: AI Analysis ──
         let ocrText = null;
         let ocrHash = null;
         let forensicScore = null;
         let signatureScore = null;
         let aiSummary = null;
+        let auditReport = null;
 
         if (/png|jpg|jpeg/.test(mimetype)) {
             const ocrResult = await ocr.extractText(filePath);
@@ -189,8 +189,11 @@ async function processDocument(data, job = null) {
                 try {
                     const summary = await gemini.generateDocumentSummary(ocrText, forensicReport);
                     aiSummary = JSON.stringify(summary);
+                    
+                    const audit = await gemini.auditDocumentContent(ocrText, forensicReport);
+                    auditReport = JSON.stringify(audit);
                 } catch (e) {
-                    console.warn('[PROCESSOR] AI summary failed (non-fatal):', e.message);
+                    console.warn('[PROCESSOR] AI summary/audit failed (non-fatal):', e.message);
                 }
             }
         } else if (/text\/plain/.test(mimetype) || originalname?.endsWith('.txt')) {
@@ -199,8 +202,15 @@ async function processDocument(data, job = null) {
             forensicScore = JSON.stringify({ score: 100, flags: [], analysis: 'Text verified.' });
 
             if (ocrText) {
-                const summary = await gemini.generateDocumentSummary(ocrText, { score: 100, flags: [] });
-                aiSummary = JSON.stringify(summary);
+                try {
+                    const summary = await gemini.generateDocumentSummary(ocrText, { score: 100, flags: [] });
+                    aiSummary = JSON.stringify(summary);
+                    
+                    const audit = await gemini.auditDocumentContent(ocrText, { score: 100, flags: [] });
+                    auditReport = JSON.stringify(audit);
+                } catch (e) {
+                    console.warn('[PROCESSOR] AI summary/audit failed (non-fatal):', e.message);
+                }
             }
         }
 
@@ -216,10 +226,10 @@ async function processDocument(data, job = null) {
         }
 
         const insertDoc = db.prepare(`
-            INSERT INTO documents (filename, file_type, uploaded_by, uploader_email, department, upload_timestamp, file_hash, prev_hash, block_hash, ocr_text, ocr_hash, forensic_score, signature_score, storage_id, signature, signer_fingerprint, merkle_root, merkle_proof, parent_document_id, version_number, version_note, ai_summary)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            INSERT INTO documents (filename, file_type, uploaded_by, uploader_email, department, upload_timestamp, file_hash, prev_hash, block_hash, ocr_text, ocr_hash, forensic_score, signature_score, storage_id, signature, signer_fingerprint, merkle_root, merkle_proof, parent_document_id, version_number, version_note, ai_summary, audit_report)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         `);
-        const result = insertDoc.run(originalname, mimetype, uploadedBy, uploaderEmail, department, timestamp, fileHash, prevHash, blockHash, ocrText, ocrHash, forensicScore, signatureScore, gridfsId, documentSignature, signerFingerprint, merkleRoot, JSON.stringify(merkleProof), parent_document_id, version_number || 1, version_note, aiSummary);
+        const result = insertDoc.run(originalname, mimetype, uploadedBy, uploaderEmail, department, timestamp, fileHash, prevHash, blockHash, ocrText, ocrHash, forensicScore, signatureScore, gridfsId, documentSignature, signerFingerprint, merkleRoot, JSON.stringify(merkleProof), parent_document_id, version_number || 1, version_note, aiSummary, auditReport);
         const documentId = result.lastInsertRowid;
 
         // ── IPFS Backup (Async) ──

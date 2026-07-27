@@ -1228,6 +1228,86 @@ function renderVerify(app) {
                 `;
             }
 
+            // Gemini AI Semantic Audit Section
+            let auditHtml = '';
+            if (res.audit_report && res.audit_report.status !== 'ERROR' && res.audit_report.status !== 'SKIPPED') {
+                const audit = res.audit_report;
+                const statusColors = { 'CLEAN': 'text-emerald-400', 'SUSPICIOUS': 'text-orange-400', 'TAMPERED': 'text-red-400' };
+                const statusBarColors = { 'CLEAN': 'bg-emerald-500', 'SUSPICIOUS': 'bg-orange-500', 'TAMPERED': 'bg-red-500' };
+                
+                let discrepanciesHtml = '';
+                if (audit.discrepancies && audit.discrepancies.length > 0) {
+                    discrepanciesHtml = audit.discrepancies.map(d => `
+                        <div class="flex items-start gap-2 text-[11px] bg-red-950/20 border border-red-900/30 p-2.5 rounded-lg my-1.5">
+                            <span class="w-1.5 h-1.5 rounded-full bg-red-500 mt-1.5 flex-shrink-0"></span>
+                            <div>
+                                <span class="font-bold text-red-300 uppercase text-[9px]">[${d.type}]</span>
+                                <span class="text-slate-300">${d.description}</span>
+                                <span class="ml-1 text-[8px] font-black uppercase text-red-400">(${d.severity})</span>
+                            </div>
+                        </div>
+                    `).join('');
+                } else {
+                    discrepanciesHtml = '<p class="text-xs text-slate-400 italic">No semantic or logical discrepancies detected.</p>';
+                }
+
+                let anomaliesHtml = '';
+                if (audit.anomalies && audit.anomalies.length > 0) {
+                    anomaliesHtml = audit.anomalies.map(a => `
+                        <div class="flex items-center gap-2 text-[11px] text-slate-300 bg-white/5 p-2 rounded-lg my-1">
+                            <span class="material-symbols-outlined text-xs text-orange-400">warning</span>
+                            <span>${a}</span>
+                        </div>
+                    `).join('');
+                } else {
+                    anomaliesHtml = '<p class="text-xs text-slate-400 italic">No structural or formatting anomalies detected.</p>';
+                }
+
+                const auditConfidence = Math.round((audit.confidence_score || 0.85) * 100);
+
+                auditHtml = `
+                    <div class="mt-6 bg-slate-900 rounded-2xl p-6 border border-white/10 shadow-2xl relative overflow-hidden group">
+                        <div class="absolute top-0 right-0 p-4 opacity-10 group-hover:opacity-20 transition-opacity">
+                            <span class="material-symbols-outlined text-6xl text-white">fingerprint</span>
+                        </div>
+                        <div class="relative z-10 space-y-5">
+                            <div class="flex items-center justify-between">
+                                <h5 class="text-[10px] font-black text-blue-400 uppercase tracking-[0.2em]">Gemini Semantic Audit & Anomaly Engine</h5>
+                                <div class="flex items-center gap-2">
+                                    <span class="w-2 h-2 rounded-full ${statusBarColors[audit.status] || 'bg-slate-400'} animate-pulse"></span>
+                                    <span class="text-[9px] font-black uppercase ${statusColors[audit.status] || 'text-slate-400'}">${audit.status || 'N/A'} Status</span>
+                                </div>
+                            </div>
+
+                            <p class="text-white text-sm leading-relaxed font-medium bg-white/5 p-4 rounded-xl border border-white/5">"${audit.audit_summary}"</p>
+
+                            <!-- Discrepancies Section -->
+                            <div class="space-y-2">
+                                <p class="text-[8px] font-black text-slate-500 uppercase">Semantic Discrepancies & Conflicts</p>
+                                <div class="space-y-1">${discrepanciesHtml}</div>
+                            </div>
+
+                            <!-- Anomalies Section -->
+                            <div class="space-y-2">
+                                <p class="text-[8px] font-black text-slate-500 uppercase">Structural & Formatting Anomalies</p>
+                                <div class="space-y-1">${anomaliesHtml}</div>
+                            </div>
+
+                            <!-- Audit Confidence -->
+                            <div class="space-y-2 pt-2 border-t border-white/5">
+                                <div class="flex justify-between items-end">
+                                    <p class="text-[8px] font-black text-slate-500 uppercase">Audit Integrity Confidence</p>
+                                    <p class="text-sm font-black text-white leading-none">${auditConfidence}%</p>
+                                </div>
+                                <div class="w-full bg-white/10 rounded-full h-1 overflow-hidden">
+                                    <div class="h-full bg-gradient-to-r from-blue-600 to-cyan-400 rounded-full transition-all duration-1000" style="width: ${auditConfidence}%"></div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                `;
+            }
+
             const reasons = res.tamper_reasons ? res.tamper_reasons.map(r => `<li class="flex items-center gap-2 text-red-800/80"><span class="w-1.5 h-1.5 rounded-full bg-red-400"></span> ${r}</li>`).join('') : '';
             const blockId = res.document_id || res.block_index || 'N/A';
 
@@ -1282,6 +1362,7 @@ function renderVerify(app) {
                 
                 ${chainWarning}
                 ${geminiHtml}
+                ${auditHtml}
                 ${specs}
 
                 ${reasons ? `<div class="bg-white/50 p-4 rounded-lg border border-red-100 my-6">
