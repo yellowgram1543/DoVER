@@ -608,6 +608,8 @@ router.post('/', verifyLimiter, apiKey, upload.single('file'), async (req, res) 
             chain_warning,
             ai_report,
             audit_report,
+            ocr_text_original:   doc.ocr_text || '',
+            ocr_text_current:    current_ocr_text === 'extraction_failed' ? '' : current_ocr_text,
         });
 
     } catch (error) {

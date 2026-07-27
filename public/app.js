@@ -61,6 +61,55 @@ const API = {
     }
 };
 
+// ── Word Diff Helper ──
+function computeWordDiff(original, current) {
+    if (!original) original = '';
+    if (!current) current = '';
+    const origWords = original.split(/\s+/).filter(w => w.length > 0);
+    const currWords = current.split(/\s+/).filter(w => w.length > 0);
+    
+    // Simple LCS-based word diffing
+    const dp = Array(origWords.length + 1).fill().map(() => Array(currWords.length + 1).fill(0));
+    
+    for (let i = 1; i <= origWords.length; i++) {
+        for (let j = 1; j <= currWords.length; j++) {
+            if (origWords[i-1] === currWords[j-1]) {
+                dp[i][j] = dp[i-1][j-1] + 1;
+            } else {
+                dp[i][j] = Math.max(dp[i-1][j], dp[i][j-1]);
+            }
+        }
+    }
+    
+    let i = origWords.length;
+    let j = currWords.length;
+    
+    const origDiff = [];
+    const currDiff = [];
+    
+    while (i > 0 || j > 0) {
+        if (i > 0 && j > 0 && origWords[i-1] === currWords[j-1]) {
+            origDiff.unshift(origWords[i-1]);
+            currDiff.unshift(currWords[j-1]);
+            i--;
+            j--;
+        } else if (j > 0 && (i === 0 || dp[i][j-1] >= dp[i-1][j])) {
+            // Insertion in current
+            currDiff.unshift(`<span class="bg-emerald-900/50 text-emerald-300 font-bold px-1 rounded">${currWords[j-1]}</span>`);
+            j--;
+        } else {
+            // Deletion in original
+            origDiff.unshift(`<span class="bg-red-950/50 text-red-300 font-bold px-1 rounded line-through">${origWords[i-1]}</span>`);
+            i--;
+        }
+    }
+    
+    return {
+        originalHtml: origDiff.join(' '),
+        currentHtml: currDiff.join(' ')
+    };
+}
+
 // ── Security Helpers ──
 async function computeFileHash(file) {
     if (!file) return '';
@@ -1308,6 +1357,33 @@ function renderVerify(app) {
                 `;
             }
 
+            // Side-by-Side OCR Diff Section
+            let diffHtml = '';
+            if (res.ocr_text_original && res.ocr_text_current) {
+                const diff = computeWordDiff(res.ocr_text_original, res.ocr_text_current);
+                diffHtml = `
+                    <div class="mt-6 bg-slate-900 rounded-2xl p-6 border border-white/10 shadow-2xl relative">
+                        <h5 class="text-[10px] font-black text-blue-400 uppercase tracking-[0.2em] mb-4">Side-by-Side OCR Text Difference Viewer</h5>
+                        <div class="grid grid-cols-2 gap-4">
+                            <!-- Left: Original Stored Document OCR -->
+                            <div class="bg-slate-950/60 p-4 rounded-xl border border-white/5 flex flex-col space-y-2">
+                                <span class="text-[8px] font-black text-slate-500 uppercase tracking-wider">Original Recorded Text</span>
+                                <div class="max-h-60 overflow-y-auto text-xs text-slate-300 leading-relaxed font-mono whitespace-pre-wrap">${diff.originalHtml}</div>
+                            </div>
+                            <!-- Right: Newly Uploaded Document OCR -->
+                            <div class="bg-slate-950/60 p-4 rounded-xl border border-white/5 flex flex-col space-y-2">
+                                <span class="text-[8px] font-black text-slate-500 uppercase tracking-wider">Current Uploaded Text</span>
+                                <div class="max-h-60 overflow-y-auto text-xs text-slate-300 leading-relaxed font-mono whitespace-pre-wrap">${diff.currentHtml}</div>
+                            </div>
+                        </div>
+                        <div class="mt-3 flex items-center justify-between text-[8px] font-bold text-slate-500 uppercase">
+                            <span>Key: <span class="bg-red-950/50 text-red-300 px-1 rounded line-through">Deleted / Changed</span> | <span class="bg-emerald-900/50 text-emerald-300 px-1 rounded">Inserted / Added</span></span>
+                            <span>Similarity Match: ${res.ocr_similarity_score !== null ? res.ocr_similarity_score.toFixed(1) + '%' : 'N/A'}</span>
+                        </div>
+                    </div>
+                `;
+            }
+
             const reasons = res.tamper_reasons ? res.tamper_reasons.map(r => `<li class="flex items-center gap-2 text-red-800/80"><span class="w-1.5 h-1.5 rounded-full bg-red-400"></span> ${r}</li>`).join('') : '';
             const blockId = res.document_id || res.block_index || 'N/A';
 
@@ -1363,6 +1439,7 @@ function renderVerify(app) {
                 ${chainWarning}
                 ${geminiHtml}
                 ${auditHtml}
+                ${diffHtml}
                 ${specs}
 
                 ${reasons ? `<div class="bg-white/50 p-4 rounded-lg border border-red-100 my-6">
