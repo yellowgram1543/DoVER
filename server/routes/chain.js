@@ -221,7 +221,7 @@ router.get('/document/:id/versions', (req, res) => {
         const id = parseInt(req.params.id);
         
         // 1. Find the current document
-        let currentDoc = db.prepare('SELECT block_index, parent_document_id, uploaded_by, uploader_email, filename FROM documents WHERE block_index = ?').get(id);
+        const currentDoc = db.prepare('SELECT block_index, parent_document_id, uploaded_by, uploader_email FROM documents WHERE block_index = ?').get(id);
         if (!currentDoc) {
             return res.status(404).json({ success: false, error: 'Document not found' });
         }
@@ -232,7 +232,6 @@ router.get('/document/:id/versions', (req, res) => {
             return res.status(403).json({ success: false, error: isLegacy ? 'Legacy document requires authority approval' : 'Permission denied' });
         }
 
-        const targetFilename = currentDoc.filename;
         const targetEmail = currentDoc.uploader_email;
 
         // 2. Trace back to the root document (parent_document_id is NULL)
@@ -241,10 +240,11 @@ router.get('/document/:id/versions', (req, res) => {
         let safety = 0;
         
         while (parentId !== null && safety < 5000) {
-            const parent = db.prepare('SELECT block_index, parent_document_id, filename, uploader_email FROM documents WHERE block_index = ?').get(parentId);
+            const parent = db.prepare('SELECT block_index, parent_document_id, uploader_email FROM documents WHERE block_index = ?').get(parentId);
             
-            // STRICT LINEAGE: Stop if parent metadata mismatch
-            if (!parent || parent.filename !== targetFilename || !emailsEqual(parent.uploader_email, targetEmail)) {
+            // Follow the explicit parent pointer for lineage.
+            // Filenames may legitimately change between document versions.
+            if (!parent || !emailsEqual(parent.uploader_email, targetEmail)) {
                 break;
             }
 
@@ -253,20 +253,29 @@ router.get('/document/:id/versions', (req, res) => {
             safety++;
         }
 
-        // 3. Fetch all documents in the version chain starting from root
-        // Using a recursive CTE to find all descendants, filtering by metadata for safety
+        // 3. Fetch all documents in the version chain starting from root.
+        // parent_document_id defines lineage; filename is display metadata and may
+        // legitimately change between document versions.
         const versions = db.prepare(`
             WITH RECURSIVE descendants(id) AS (
-                SELECT block_index FROM documents WHERE block_index = ?
+                SELECT block_index
+                FROM documents
+                WHERE block_index = ?
+
                 UNION
-                SELECT d.block_index 
-                FROM documents d 
-                JOIN descendants ON d.parent_document_id = descendants.id
-                WHERE d.filename = ? AND (LOWER(d.uploader_email) = LOWER(?) OR (d.uploader_email IS NULL AND ? IS NULL))
+
+                SELECT d.block_index
+                FROM documents d
+                JOIN descendants
+                    ON d.parent_document_id = descendants.id
+                WHERE (
+                    LOWER(d.uploader_email) = LOWER(?)
+                    OR (d.uploader_email IS NULL AND ? IS NULL)
+                )
             )
             SELECT 
                 version_number,
-                block_index as document_id,
+                block_index AS document_id,
                 filename,
                 uploaded_by,
                 upload_timestamp,
@@ -276,7 +285,7 @@ router.get('/document/:id/versions', (req, res) => {
             FROM documents 
             WHERE block_index IN descendants 
             ORDER BY version_number ASC
-        `).all(rootId, targetFilename, targetEmail, targetEmail);
+        `).all(rootId, targetEmail, targetEmail);
 
         res.json(versions);
     } catch (error) {
