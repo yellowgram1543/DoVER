@@ -17,6 +17,7 @@ const { requireAuth } = require('../middleware/auth');
 
 const documentQueue = require('../utils/queue');
 const { processDocument } = require('../utils/processor');
+const chainLock = require('../utils/chainLock');
 
 const { uploadLimiter } = require('../middleware/limiters');
 const { recordUploadVelocity } = require('../utils/abuse');
@@ -156,7 +157,7 @@ router.post('/', uploadLimiter, (req, res) => {
                 });
             } else {
                 console.warn('[UPLOAD] Redis offline — instant processing fallback');
-                const result = await processDocument(jobData);
+                const result = await chainLock.runExclusive(() => processDocument(jobData));
                 return res.json({
                     success: true,
                     message: 'Document processed instantly (Redis offline).',
@@ -244,7 +245,7 @@ router.post('/batch-upload', uploadLimiter, (req, res) => {
                         const job = await documentQueue.add(jobData);
                         jobIds.push(job.id);
                     } else {
-                        const result = await processDocument(jobData);
+                        const result = await chainLock.runExclusive(() => processDocument(jobData));
                         results.push(result);
                     }
                 } catch (innerError) {
