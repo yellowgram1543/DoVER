@@ -95,7 +95,7 @@ router.post('/', uploadLimiter, (req, res) => {
             const fileHash = await hasher.generateFileHashAsync(tmpFilePath);
 
             // Versioning logic
-            let parent_document_id = (req.body.parent_document_id && req.body.parent_document_id !== 'undefined') ? parseInt(req.body.parent_document_id) : null;
+            let parent_document_id = (req.body.parent_document_id && req.body.parent_document_id !== 'undefined') ? parseInt(req.body.parent_document_id, 10) : null;
             let version_number = 1;
             const version_note = req.body.version_note || null;
 

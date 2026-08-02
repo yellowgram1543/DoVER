@@ -15,7 +15,7 @@ module.exports = async (req, res, next) => {
 
     // Check clock skew (5 minutes)
     const now = Math.floor(Date.now() / 1000);
-    const requestTime = parseInt(timestamp);
+    const requestTime = parseInt(timestamp, 10);
     if (isNaN(requestTime) || Math.abs(now - requestTime) > 300) {
         return res.status(401).json({ error: 'Request timestamp expired or invalid' });
     }
