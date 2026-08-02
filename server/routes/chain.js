@@ -93,7 +93,7 @@ router.get('/audit', (req, res) => {
 
 router.get('/document/:id', (req, res) => {
     try {
-        const id = parseInt(req.params.id);
+        const id = parseInt(req.params.id, 10);
         const document = db.prepare('SELECT * FROM documents WHERE block_index = ?').get(id);
 
         if (!document) {
@@ -141,7 +141,7 @@ router.get('/document/:id/history', (req, res) => {
 // ── Batch Status ──
 router.get('/batch/:batch_id/status', async (req, res) => {
     try {
-        const batchId = parseInt(req.params.batch_id);
+        const batchId = parseInt(req.params.batch_id, 10);
 
         // Fetch all jobs in parallel by checking the states selectively or getting a list of IDs.
         // Bull doesn't have a "getJobsByData" method, but we can avoid pulling all contents.
@@ -218,7 +218,7 @@ router.get('/batch/:batch_id/status', async (req, res) => {
 
 router.get('/document/:id/versions', (req, res) => {
     try {
-        const id = parseInt(req.params.id);
+        const id = parseInt(req.params.id, 10);
         
         // 1. Find the current document
         let currentDoc = db.prepare('SELECT block_index, parent_document_id, uploaded_by, uploader_email, filename FROM documents WHERE block_index = ?').get(id);
@@ -291,7 +291,7 @@ router.get('/document/:id/versions', (req, res) => {
  */
 router.post('/document/:id/analyze', async (req, res) => {
     try {
-        const id = parseInt(req.params.id);
+        const id = parseInt(req.params.id, 10);
         const document = db.prepare('SELECT block_index, ocr_text, forensic_score FROM documents WHERE block_index = ?').get(id);
 
         if (!document) {
@@ -332,7 +332,7 @@ router.post('/document/:id/analyze', async (req, res) => {
  */
 router.get('/document/:id/report', async (req, res) => {
     try {
-        const id = parseInt(req.params.id);
+        const id = parseInt(req.params.id, 10);
         
         // RBAC: Authority only
         if (!req.user || req.user.role !== 'authority') {
@@ -358,7 +358,7 @@ const { PDFDocument } = require('pdf-lib');
  */
 router.get('/document/:id/certified', async (req, res) => {
     try {
-        const id = parseInt(req.params.id);
+        const id = parseInt(req.params.id, 10);
         
         // 1. Fetch metadata from SQLite
         const doc = db.prepare('SELECT * FROM documents WHERE block_index = ?').get(id);
