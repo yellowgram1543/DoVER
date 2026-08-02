@@ -479,13 +479,20 @@ router.post('/', verifyLimiter, upload.single('file'), async (req, res) => {
         let merkle_status       = 'VERIFIED';
         let merkle_proof_length = 0;
 
-        if (!doc.merkle_proof) {
+        const merkleCheckpoint = db
+            .prepare('SELECT merkle_root FROM merkle_checkpoints WHERE document_id = ?')
+            .get(doc.block_index);
+
+        if (!doc.merkle_proof || !merkleCheckpoint) {
             merkle_status = 'NOT_COMPUTED';
         } else {
             try {
                 const proof       = JSON.parse(doc.merkle_proof);
                 merkle_proof_length = proof.length;
-                merkle_valid      = verifyMerkleProof(doc.block_hash, proof, doc.merkle_root);
+                // Trust anchor is merkleCheckpoint.merkle_root (separate, append-only
+                // table), NOT doc.merkle_root — the latter sits in the same mutable
+                // row as the proof/leaf and offers no independent guarantee.
+                merkle_valid      = verifyMerkleProof(doc.block_hash, proof, merkleCheckpoint.merkle_root);
                 merkle_status     = merkle_valid ? 'VERIFIED' : 'INVALID';
             } catch (err) {
                 console.error('[MERKLE_VERIFY_ERROR]', err);
@@ -556,7 +563,7 @@ router.post('/', verifyLimiter, upload.single('file'), async (req, res) => {
             checked_blocks:      checked,
             signature_status,
             merkle_status,
-            merkle_root:         doc.merkle_root,
+            merkle_root:         merkleCheckpoint ? merkleCheckpoint.merkle_root : doc.merkle_root,
             merkle_proof_length,
             tamper_reasons:      isTampered ? tamper_reasons : [],
             ocr_similarity_score: ocr_similarity,
