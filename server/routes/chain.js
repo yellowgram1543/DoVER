@@ -46,7 +46,7 @@ router.get('/', (req, res) => {
             // Personal Ledger (B2C): Show only personal records.
             // We EXCLUDE B2B departments to ensure a clean separation.
             const b2bDepts = ['Employee Records', 'Financial Audit', 'Compliance', 'Legal', 'Executive Office'];
-            const placeholders = b2bDepts.map(() => '?').join(',');
+            const placeholders = (b2bDepts ?? []).map(() => '?').join(',');
             
             documents = db.prepare(`
                 SELECT block_index, filename, file_type, uploaded_by, uploader_email, department, upload_timestamp, file_hash, block_hash, is_tampered, version_number, polygon_txid, merkle_root, merkle_proof 
