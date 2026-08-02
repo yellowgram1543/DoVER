@@ -33,7 +33,7 @@ router.get('/', (req, res) => {
         } else if (mode === 'b2b') {
             // Institutional Ledger: Show documents that belong to B2B categories.
             const b2bDepts = ['Employee Records', 'Financial Audit', 'Compliance', 'Legal', 'Executive Office']; 
-            const placeholders = b2bDepts.map(() => '?').join(',');
+            const placeholders = (b2bDepts ?? []).map(() => '?').join(',');
             
             // SECURITY FIX: Filter by uploader_email so standard users can only see their own B2B documents.
             documents = db.prepare(`
