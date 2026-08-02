@@ -223,6 +223,35 @@ async function processDocument(data, job = null) {
         `);
         const result = insertDoc.run(originalname, mimetype, uploadedBy, uploaderEmail, department, timestamp, fileHash, prevHash, blockHash, ocrText, ocrHash, forensicScore, signatureScore, gridfsId, documentSignature, signerFingerprint, merkleRoot, JSON.stringify(merkleProof), parent_document_id, version_number || 1, version_note, aiSummary);
         const documentId = result.lastInsertRowid;
+        const insertDoc = db.prepare(`
+            INSERT INTO documents (filename, file_type, uploaded_by, uploader_email, department, upload_timestamp, file_hash, prev_hash, block_hash, ocr_text, ocr_hash, forensic_score, signature_score, storage_id, signature, signer_fingerprint, merkle_root, merkle_proof, parent_document_id, version_number, version_note, ai_summary)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        `);
+
+        let documentId;
+        try {
+            documentId = db.transaction(() => {
+                let finalVersionNumber = version_number || 1;
+                if (parent_document_id) {
+                    const parent = db
+                        .prepare('SELECT version_number FROM documents WHERE block_index = ?')
+                        .get(parent_document_id);
+                    finalVersionNumber = ((parent && parent.version_number) || 1) + 1;
+                }
+                const result = insertDoc.run(originalname, mimetype, uploadedBy, uploaderEmail, department, timestamp, fileHash, prevHash, blockHash, ocrText, ocrHash, forensicScore, signatureScore, gridfsId, documentSignature, signerFingerprint, merkleRoot, JSON.stringify(merkleProof), parent_document_id, finalVersionNumber, version_note, aiSummary);
+                return result.lastInsertRowid;
+            })();
+        } catch (err) {
+            if (/UNIQUE constraint failed/.test(err.message)) {
+                if (filePath && fs.existsSync(filePath)) fs.unlinkSync(filePath);
+                return {
+                    success: false,
+                    error: 'VERSION_CONFLICT',
+                    message: 'Another upload already created this document version. Please retry.'
+                };
+            }
+            throw err;
+        }
 
         // ── IPFS Backup (Async) ──
         ipfs.uploadFile(filePath).then(cid => {
