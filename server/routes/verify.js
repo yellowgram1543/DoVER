@@ -51,16 +51,20 @@ const upload = multer({ dest: tmpDir });
  * Access is granted when ANY of the following is true:
  *  1. The user holds the 'authority' role (platform-wide admin/authority access).
  *  2. The user's email matches the uploader_email stored on the document (case-insensitive).
- *  3. The user's display name matches the uploaded_by field — covers legacy records that
- *     pre-date the uploader_email column and therefore have no email on the document.
+ *
+ * There is deliberately no display-name fallback: uploaded_by is a free-text,
+ * non-unique field and using it as an ownership signal let any user who
+ * registered with a matching display name access another user's proof
+ * bundle (see #102). Every document is expected to carry a uploader_email
+ * after the migrate_uploader_email.js backfill; documents where the legacy
+ * uploaded_by name was ambiguous across multiple users are backfilled to a
+ * stable archive owner rather than granted to any matching name, so they
+ * fall through to authority-only access.
  *
  * The function deliberately returns false for any falsy user value so it can safely be
  * called without an additional null-guard at the call site.
  *
  * @param {object|null|undefined} user - The req.user object populated by Passport / auth middleware.
- * @param {object} document            - The document row from the SQLite `documents` table.
- * @returns {boolean}
- */
 function canAccessProof(user, document) {
     if (!user) return false;
 
