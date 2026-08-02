@@ -37,7 +37,7 @@ function validateBitmap(image) {
  * @returns {Promise<object>} A validated Jimp image.
  */
 async function readImage(filePath) {
-    if (typeof filePath !== 'string' || filePath.trim() === '') {
+    if (typeof filePath !== 'string' || filePath.trim().length === 0) {
         throw new TypeError('filePath must be a non-empty string');
     }
 
