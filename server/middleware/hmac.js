@@ -43,7 +43,7 @@ module.exports = async (req, res, next) => {
     let bodyStr = '';
     if (req.method !== 'GET' && req.body && Object.keys(req.body).length > 0) {
         // Sort keys for stable stringification
-        const sortedBody = Object.keys(req.body).sort().reduce((acc, key) => {
+        const sortedBody = Object.keys(req.body).sort((a, b) => a - b).reduce((acc, key) => {
             acc[key] = req.body[key];
             return acc;
         }, {});
