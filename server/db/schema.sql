@@ -29,6 +29,29 @@ CREATE TABLE IF NOT EXISTS documents (
     last_checked_at DATETIME
 );
 
+CREATE TABLE IF NOT EXISTS merkle_checkpoints (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    document_id INTEGER NOT NULL UNIQUE,
+    merkle_root TEXT NOT NULL,
+    created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY(document_id) REFERENCES documents(block_index)
+);
+
+-- Append-only enforcement: a checkpoint's root must never change or disappear
+-- once written. This is what makes it an independent trust anchor instead of
+-- just another mutable column on the documents row.
+CREATE TRIGGER IF NOT EXISTS trg_merkle_checkpoints_no_update
+BEFORE UPDATE ON merkle_checkpoints
+BEGIN
+    SELECT RAISE(ABORT, 'merkle_checkpoints is append-only: updates are not permitted');
+END;
+
+CREATE TRIGGER IF NOT EXISTS trg_merkle_checkpoints_no_delete
+BEFORE DELETE ON merkle_checkpoints
+BEGIN
+    SELECT RAISE(ABORT, 'merkle_checkpoints is append-only: deletes are not permitted');
+END;
+
 CREATE TABLE IF NOT EXISTS audit_log (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     document_id INTEGER NOT NULL,

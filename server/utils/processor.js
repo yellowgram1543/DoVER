@@ -224,6 +224,9 @@ async function processDocument(data, job = null) {
         const result = insertDoc.run(originalname, mimetype, uploadedBy, uploaderEmail, department, timestamp, fileHash, prevHash, blockHash, ocrText, ocrHash, forensicScore, signatureScore, gridfsId, documentSignature, signerFingerprint, merkleRoot, JSON.stringify(merkleProof), parent_document_id, version_number || 1, version_note, aiSummary);
         const documentId = result.lastInsertRowid;
 
+        db.prepare('INSERT INTO merkle_checkpoints (document_id, merkle_root) VALUES (?, ?)')
+            .run(documentId, merkleRoot);
+
         // ── IPFS Backup (Async) ──
         ipfs.uploadFile(filePath).then(cid => {
             if (cid) db.prepare('UPDATE documents SET ipfs_cid = ? WHERE block_index = ?').run(cid, documentId);
