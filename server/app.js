@@ -246,7 +246,7 @@ const { Types: MongooseTypes } = mongooseConn;
 const crypto = require('crypto');
 
 let isWatcherRunning = false;
-setInterval(async () => {
+clearInterval(window.__interval); window.__interval = setInterval(async () => {
     if (isWatcherRunning) return;
     const bucket = getBucket();
     if (!bucket) return; // Wait for GridFS connection to initialise
