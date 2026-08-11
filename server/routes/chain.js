@@ -94,7 +94,7 @@ router.get('/audit', (req, res) => {
 
 router.get('/document/:id', (req, res) => {
     try {
-        const id = parseInt(req.params.id);
+        const id = parseInt(req.params.id, 10);
         const document = db.prepare('SELECT * FROM documents WHERE block_index = ?').get(id);
 
         if (!document) {
