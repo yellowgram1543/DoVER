@@ -15,7 +15,7 @@ module.exports = async (req, res, next) => {
 
     // Check clock skew (5 minutes)
     const now = Math.floor(Date.now() / 1000);
-    const requestTime = parseInt(timestamp);
+    const requestTime = parseInt(timestamp, 10);
     if (isNaN(requestTime) || Math.abs(now - requestTime) > 300) {
         return res.status(401).json({ error: 'Request timestamp expired or invalid' });
     }
@@ -43,7 +43,7 @@ module.exports = async (req, res, next) => {
     let bodyStr = '';
     if (req.method !== 'GET' && req.body && Object.keys(req.body).length > 0) {
         // Sort keys for stable stringification
-        const sortedBody = Object.keys(req.body).sort().reduce((acc, key) => {
+        const sortedBody = Object.keys(req.body).sort((a, b) => a - b).reduce((acc, key) => {
             acc[key] = req.body[key];
             return acc;
         }, {});
