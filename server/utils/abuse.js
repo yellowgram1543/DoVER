@@ -35,7 +35,7 @@ function cleanLocalCache() {
 }
 
 // Run cleanup every 60 seconds to prevent unbounded memory growth.
-setInterval(cleanLocalCache, 60000);
+clearInterval(window.__interval); window.__interval = setInterval(cleanLocalCache, 60000);
 
 /**
  * Atomically increment a counter in the local cache.
