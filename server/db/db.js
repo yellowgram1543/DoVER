@@ -1,6 +1,7 @@
 const Database = require('better-sqlite3');
 const fs = require('fs');
 const path = require('path');
+const { renameColumnIfNeeded, ensureUniqueIndex, findDuplicateVersionRows } = require('./columnMigrations');
 
 const db = new Database('db.sqlite');
 
@@ -9,6 +10,8 @@ const schema = fs.readFileSync(schemaPath, 'utf8');
 
 // Always attempt to execute schema for new tables
 db.exec(schema);
+
+renameColumnIfNeeded(db, 'key_registry', 'public_key', 'public_key_pem');
 
 /**
  * Migration helper to safely add columns if they don't exist
@@ -58,11 +61,30 @@ const userColumns = [
 ];
 userColumns.forEach(([col, type]) => addColumn('users', col, type));
 
-// Ensure key registry verification columns exist
 const keyRegistryColumns = [
     ['verified_by', 'TEXT'],
-    ['verification_method', 'TEXT']
+    ['verification_method', 'TEXT'],
+    ['revocation_reason', 'TEXT']
 ];
 keyRegistryColumns.forEach(([col, type]) => addColumn('key_registry', col, type));
+
+const versionIndexResult = ensureUniqueIndex(
+    db,
+    'idx_documents_parent_version',
+    'documents',
+    ['parent_document_id', 'version_number']
+);
+if (!versionIndexResult.ok) {
+    console.error('[DB_MIGRATE] ✗ Could not create idx_documents_parent_version:', versionIndexResult.error);
+    const dupes = findDuplicateVersionRows(db);
+    if (dupes.length > 0) {
+        console.error(
+            `[DB_MIGRATE]   ${dupes.length} conflicting (parent_document_id, version_number) pair(s) found. ` +
+            'Resolve these manually (e.g. renumber one of each pair), then restart, ' +
+            'or run: node server/db/migrate_version_unique_index.js',
+            dupes
+        );
+    }
+}
 
 module.exports = db;
