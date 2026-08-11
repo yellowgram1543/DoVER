@@ -1,6 +1,7 @@
 const Database = require('better-sqlite3');
 const fs = require('fs');
 const path = require('path');
+const { renameColumnIfNeeded } = require('./columnMigrations');
 
 const db = new Database('db.sqlite');
 
@@ -9,6 +10,8 @@ const schema = fs.readFileSync(schemaPath, 'utf8');
 
 // Always attempt to execute schema for new tables
 db.exec(schema);
+
+renameColumnIfNeeded(db, 'key_registry', 'public_key', 'public_key_pem');
 
 /**
  * Migration helper to safely add columns if they don't exist
@@ -61,7 +64,8 @@ userColumns.forEach(([col, type]) => addColumn('users', col, type));
 // Ensure key registry verification columns exist
 const keyRegistryColumns = [
     ['verified_by', 'TEXT'],
-    ['verification_method', 'TEXT']
+    ['verification_method', 'TEXT'],
+    ['revocation_reason', 'TEXT']
 ];
 keyRegistryColumns.forEach(([col, type]) => addColumn('key_registry', col, type));
 

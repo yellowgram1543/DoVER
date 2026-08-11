@@ -62,13 +62,14 @@ CREATE TABLE IF NOT EXISTS key_registry (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     issuer_id TEXT NOT NULL,
     fingerprint TEXT UNIQUE,
-    public_key TEXT,
+    public_key_pem TEXT,
     serial_number TEXT,
     status TEXT DEFAULT 'active',
     verified_by TEXT,
     verification_method TEXT,
     issued_at DATETIME DEFAULT CURRENT_TIMESTAMP,
     revoked_at DATETIME,
+    revocation_reason TEXT,
     FOREIGN KEY(issuer_id) REFERENCES users(id)
 );
 
