@@ -34,7 +34,7 @@ router.get('/', (req, res) => {
         } else if (mode === 'b2b') {
             // Institutional Ledger: Show documents that belong to B2B categories.
             const b2bDepts = ['Employee Records', 'Financial Audit', 'Compliance', 'Legal', 'Executive Office']; 
-            const placeholders = b2bDepts.map(() => '?').join(',');
+            const placeholders = (b2bDepts ?? []).map(() => '?').join(',');
             
             // SECURITY FIX: Filter by uploader_email so standard users can only see their own B2B documents.
             documents = db.prepare(`
@@ -47,7 +47,7 @@ router.get('/', (req, res) => {
             // Personal Ledger (B2C): Show only personal records.
             // We EXCLUDE B2B departments to ensure a clean separation.
             const b2bDepts = ['Employee Records', 'Financial Audit', 'Compliance', 'Legal', 'Executive Office'];
-            const placeholders = b2bDepts.map(() => '?').join(',');
+            const placeholders = (b2bDepts ?? []).map(() => '?').join(',');
             
             documents = db.prepare(`
                 SELECT block_index, filename, file_type, uploaded_by, uploader_email, department, upload_timestamp, file_hash, block_hash, is_tampered, version_number, polygon_txid, merkle_root, merkle_proof 
@@ -94,7 +94,7 @@ router.get('/audit', (req, res) => {
 
 router.get('/document/:id', (req, res) => {
     try {
-        const id = parseInt(req.params.id);
+        const id = parseInt(req.params.id, 10);
         const document = db.prepare('SELECT * FROM documents WHERE block_index = ?').get(id);
 
         if (!document) {
@@ -142,7 +142,7 @@ router.get('/document/:id/history', (req, res) => {
 // ── Batch Status ──
 router.get('/batch/:batch_id/status', async (req, res) => {
     try {
-        const batchId = parseInt(req.params.batch_id);
+        const batchId = parseInt(req.params.batch_id, 10);
 
         // Fetch all jobs in parallel by checking the states selectively or getting a list of IDs.
         // Bull doesn't have a "getJobsByData" method, but we can avoid pulling all contents.
@@ -223,7 +223,7 @@ router.get('/batch/:batch_id/status', async (req, res) => {
 
 router.get('/document/:id/versions', (req, res) => {
     try {
-        const id = parseInt(req.params.id);
+        const id = parseInt(req.params.id, 10);
         
         // 1. Find the current document
         let currentDoc = db.prepare('SELECT block_index, parent_document_id, uploaded_by, uploader_email, filename FROM documents WHERE block_index = ?').get(id);
@@ -342,7 +342,7 @@ router.get('/document/:id/timeline', (req, res) => {
  */
 router.post('/document/:id/analyze', async (req, res) => {
     try {
-        const id = parseInt(req.params.id);
+        const id = parseInt(req.params.id, 10);
         const document = db.prepare('SELECT block_index, ocr_text, forensic_score FROM documents WHERE block_index = ?').get(id);
 
         if (!document) {
@@ -383,7 +383,7 @@ router.post('/document/:id/analyze', async (req, res) => {
  */
 router.get('/document/:id/report', async (req, res) => {
     try {
-        const id = parseInt(req.params.id);
+        const id = parseInt(req.params.id, 10);
         
         // RBAC: Authority only
         if (!req.user || req.user.role !== 'authority') {
@@ -409,7 +409,7 @@ const { PDFDocument } = require('pdf-lib');
  */
 router.get('/document/:id/certified', async (req, res) => {
     try {
-        const id = parseInt(req.params.id);
+        const id = parseInt(req.params.id, 10);
         
         // 1. Fetch metadata from SQLite
         const doc = db.prepare('SELECT * FROM documents WHERE block_index = ?').get(id);
