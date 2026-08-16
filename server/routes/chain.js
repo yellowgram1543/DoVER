@@ -237,7 +237,6 @@ router.get('/document/:id/versions', (req, res) => {
             return res.status(403).json({ success: false, error: isLegacy ? 'Legacy document requires authority approval' : 'Permission denied' });
         }
 
-        const targetFilename = currentDoc.filename;
         const targetEmail = currentDoc.uploader_email;
 
         // 2. Trace back to the root document (parent_document_id is NULL)
@@ -246,10 +245,11 @@ router.get('/document/:id/versions', (req, res) => {
         let safety = 0;
         
         while (parentId !== null && safety < 5000) {
-            const parent = db.prepare('SELECT block_index, parent_document_id, filename, uploader_email FROM documents WHERE block_index = ?').get(parentId);
+            const parent = db.prepare('SELECT block_index, parent_document_id, uploader_email FROM documents WHERE block_index = ?').get(parentId);
             
-            // STRICT LINEAGE: Stop if parent metadata mismatch
-            if (!parent || parent.filename !== targetFilename || !emailsEqual(parent.uploader_email, targetEmail)) {
+            // LINEAGE: Stop if parent not found or uploader mismatch
+            // Filename changes are allowed between versions
+            if (!parent || !emailsEqual(parent.uploader_email, targetEmail)) {
                 break;
             }
 
@@ -259,7 +259,7 @@ router.get('/document/:id/versions', (req, res) => {
         }
 
         // 3. Fetch all documents in the version chain starting from root
-        // Using a recursive CTE to find all descendants, filtering by metadata for safety
+        // Using a recursive CTE to find all descendants via parent_document_id links
         const versions = db.prepare(`
             WITH RECURSIVE descendants(id) AS (
                 SELECT block_index FROM documents WHERE block_index = ?
@@ -267,7 +267,7 @@ router.get('/document/:id/versions', (req, res) => {
                 SELECT d.block_index 
                 FROM documents d 
                 JOIN descendants ON d.parent_document_id = descendants.id
-                WHERE d.filename = ? AND (LOWER(d.uploader_email) = LOWER(?) OR (d.uploader_email IS NULL AND ? IS NULL))
+                WHERE LOWER(d.uploader_email) = LOWER(?) OR (d.uploader_email IS NULL AND ? IS NULL)
             )
             SELECT 
                 version_number,
@@ -281,7 +281,7 @@ router.get('/document/:id/versions', (req, res) => {
             FROM documents 
             WHERE block_index IN descendants 
             ORDER BY version_number ASC
-        `).all(rootId, targetFilename, targetEmail, targetEmail);
+        `).all(rootId, targetEmail, targetEmail);
 
         res.json(versions);
     } catch (error) {
@@ -305,7 +305,6 @@ router.get('/document/:id/timeline', (req, res) => {
             return res.status(403).json({ success: false, error: isLegacy ? 'Legacy document requires authority approval' : 'Permission denied' });
         }
 
-        const targetFilename = currentDoc.filename;
         const targetEmail = currentDoc.uploader_email;
 
         // Trace back to the root document
@@ -314,10 +313,11 @@ router.get('/document/:id/timeline', (req, res) => {
         let safety = 0;
         
         while (parentId !== null && safety < 5000) {
-            const parent = db.prepare('SELECT block_index, parent_document_id, filename, uploader_email FROM documents WHERE block_index = ?').get(parentId);
+            const parent = db.prepare('SELECT block_index, parent_document_id, uploader_email FROM documents WHERE block_index = ?').get(parentId);
             
-            // STRICT LINEAGE: Stop if parent metadata mismatch
-            if (!parent || parent.filename !== targetFilename || !emailsEqual(parent.uploader_email, targetEmail)) {
+            // LINEAGE: Stop if parent not found or uploader mismatch
+            // Filename changes are allowed between versions
+            if (!parent || !emailsEqual(parent.uploader_email, targetEmail)) {
                 break;
             }
 
